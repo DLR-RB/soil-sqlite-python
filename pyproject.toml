@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "soil-sqlite-python"
 version = "0.1.0"
 description = "SQLite DB for SOIL in Python"
-readme = "Readme.md"
+readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "soil-core"
@@ -36,4 +36,8 @@ ignore = ["TRY004", "C408", "BLE001", "B008", "UP047"]
 source = ["src"]
 
 [dependency-groups]
-dev = ["pytest>=9.1.1", "ruff>=0.16.10"]
+dev = [
+    "pytest>=9.1.1",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.16.10",
+]
