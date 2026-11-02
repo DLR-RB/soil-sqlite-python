@@ -1,93 +1,83 @@
-# SOIL SQLite Database Python
+# SQLite storage for SOIL in Python
 
+This repository contains a SQLite database that implements data storage for [SOIL](https://gitlab.gsoc.dlr.de/gitlab/rb/mit/mcs/luna/soil/soil-documentation).
 
+The main class `SQLiteStorage` implements the `Soil.Storage` protocol and can be used to store and retrieve arbitrary information.
 
-## Getting started
+## Notes
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
-
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
-
-```
-cd existing_repo
-git remote add origin https://gitlab.gsoc.dlr.de/gitlab/rb/mit/mcs/luna/soil/soil-sqlite-database-python.git
-git branch -M main
-git push -uf origin main
-```
-
-## Integrate with your tools
-
-* [Set up project integrations](https://gitlab.gsoc.dlr.de/gitlab/rb/mit/mcs/luna/soil/soil-sqlite-database-python/-/settings/integrations)
-
-## Collaborate with your team
-
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
-
-## Test and Deploy
-
-Use the built-in continuous integration in GitLab.
-
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
-
-***
-
-# Editing this README
-
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
-
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+- The database supports all currently available `Value`s
+- Timestamps are stored with millisecond precision
+- The storage is fully thread-safe due to implementation as a Swift `actor`
+- Values with the same timestamp for the same path will be overwritten via an `upsert` query.
+- All operations (`receive`, `tree`, and `delete`) are implemented in a "best-effort" manner, meaning they will try to perform the requests partially, if database errors occur.
+Samples may therefore be only partially saved or returned, and delete operations may not delete all data.
+- Operations can be savely repeated in case of an error.
+- `SQLiteStorage` can have an optional `SQLiteErrorDelegate` set (via `setDelegate()`), which will be called with all errors that occur during operation.
 
 ## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+To create a database, either open a SQLite connection yourself, or specify a file path:
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+```python
+...
+```
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+Set the error delegate, if needed:
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+```python
+...
+```
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+## Internals
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+The database consists of two tables.
 
-## License
-For open source projects, say how it is licensed.
+The `path` tables contains the currently existing tree as a list of parent-child relations,
+which maps each node in the tree to a unique integer.
+This mapping is dynamically created with new nodes,
+and allows the samples stored in the `values` table to be associated with a single id (the integer of the path).
+The `values` table then contains a sample for each row, consisting of the value and a timestamp,
+as well as the id of the path to which it is associated.
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+### Path table
+
+The `path` table stores integer keys for all paths, so that values can be efficiently stored in the `values` tables.
+
+The table contains three columns:
+- The `id` (`INTEGER`) assigns an integer to the path
+- The `component` (`TEXT`) indicates the name of the current node
+- The `parent` (`INTEGER`) id points to the row of the parent node
+
+ The root node is not stored in the table, and has an `id` of `0`.
+ Each top-level node will therefore have `parent = 0`,
+ allowing the `parent` column to be declared `NOT NULL` (saves a bit of storage).
+ SQLite does not allow the `id` column to be set to `0` since it's a `PRIMARY KEY`.
+ SQLite will automatically assign `id`s starting from `1`.
+
+This structure has multiple benefits:
+- Paths of arbitrary length can be stored
+- No need to introduce path component delimiters like `.` or `/`, which could potentially appear in path components and lead to errors
+- Children of nodes can be efficiently queried (by searching for all entries with the same `parent`)
+
+### Value table
+
+The `values` tables contains the individual samples for all paths, stored one sample per row.
+The row references the integer ids of the `path` table via
+
+The table contains a separate column for each data type:
+- `integer_value` (`INTEGER`)
+- `double_value` (`DOUBLE`)
+- `string_value` (`TEXT`)
+- `data_value` (`BLOB`)
+
+Notes: # PYTHON!!!
+- The SQLite interface used ([`SQLite.swift`](https://github.com/stephencelis/SQLite.swift)) works better with strongly typed queries (instead of `Any`).
+- A `type` column specifies which value column to get, and identifies custom types that are stored as a blob in `data`.
+The raw values are defined in `ValueType+Column.swift` and match the raw values of `Soil.ValueType`.
+- The `timestamp` is stored as an `INTEGER`, containing the milliseconds since 1970.
+This is more efficient than storing a date string, and the integer format allows more robust upsert queries.
+- A separate `id` column is used as the primary key, to improve indexing efficiency.
+- The stored entries are identified by the `path` (the id from the `paths` table) and the timestamp.
+- The table is created without a `ROW ID`, since samples are indexed using `path` and `timestamp`.
+- The primary key is a composite of `path` and `timestamp`, to ensure uniqueness of samples, and to speed up queries by path.

@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "soil-sqlite-python"
+version = "0.1.0"
+description = "SQLite DB for SOIL in Python"
+readme = "Readme.md"
+requires-python = ">=3.12"
+dependencies = [
+    "soil-core"
+]
+authors = [
+    { name = "Christoph Hagen", email = "christoph.hagen@dlr.de" },
+    { name = "Tobias Pfitzner", email = "tobias.pfitzner@dlr.de" },
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+namespaces = true
+
+[tool.uv.sources]
+soil-core = { git = "https://gitlab.gsoc.dlr.de/gitlab/rb/mit/mcs/luna/soil/soil-core-python.git", branch = "main" }
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+
+[tool.ruff.lint.per-file-ignores]
+"**/__init__.py" = ["I001", "F401"]
+
+[tool.ruff.lint]
+ignore = ["TRY004", "C408", "BLE001", "B008", "UP047"]
+
+[tool.coverage.run]
+source = ["src"]
+
+[dependency-groups]
+dev = ["pytest>=9.1.1", "ruff>=0.16.10"]
