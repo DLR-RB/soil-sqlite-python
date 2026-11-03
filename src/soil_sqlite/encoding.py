@@ -88,8 +88,34 @@ class JsonEncoding:
         else:
             raise ValueError(f"Cannot encode {value.type} as JSON")
 
-    def _to_json_value(self, value: Value) -> Any:
-        """Convert a Value to a JSON-serializable primitive or nested structure."""
+    def _to_json_value(self, value: Any) -> Any:
+        """Convert a Value (or primitive) to a JSON-serializable primitive or nested structure."""
+        # Handle primitive values (not wrapped in Value)
+        if value is None:
+            return None
+        elif isinstance(value, bool):
+            # bool is subclass of int, check first
+            return int(value)
+        elif isinstance(value, int):
+            return value
+        elif isinstance(value, float):
+            return value
+        elif isinstance(value, str):
+            return value
+        elif isinstance(value, bytes):
+            import base64
+            return {"_data": base64.b64encode(value).decode("ascii")}
+        elif isinstance(value, list):
+            # Handle nested list of primitives or Values
+            return [self._to_json_value(item) for item in value]
+        elif isinstance(value, dict):
+            # Handle nested dict with primitives or Values as values
+            return {k: self._to_json_value(v) for k, v in value.items()}
+
+        # Handle Value objects
+        if not isinstance(value, Value):
+            raise ValueError(f"Expected Value or primitive, got {type(value)}")
+
         if value.type == ValueType.NONE:
             return None
         elif value.type == ValueType.INTEGER:
@@ -194,6 +220,9 @@ class JsonEncoding:
                 return self._from_swift_format(obj)
             return Value([self._from_json_value(item) for item in obj])
         elif isinstance(obj, dict):
+            # Check if this is a Python-format value {"_type": "...", ...}
+            if "_type" in obj:
+                return self._from_python_format(obj)
             # Could be nested value or data wrapper
             if "_data" in obj and len(obj) == 1:
                 import base64

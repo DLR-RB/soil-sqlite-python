@@ -11,3 +11,5 @@ test_logs/
 .ruff_cache/
 .env
 uv.lock
+# generated databases
+*.sqlite
