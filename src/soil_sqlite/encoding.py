@@ -251,11 +251,22 @@ class JsonEncoding:
 
         Type IDs match Swift's ValueType.columnId:
         0=null, 1=data, 2=integer, 3=double, 4=string, 5=path, 6=list, 7=map
+
+        Note: null is encoded as just [0] without a value element.
         """
-        if len(arr) < 2:
-            raise ValueError(f"Invalid Swift format (need at least 2 elements): {arr}")
+        if len(arr) < 1:
+            raise ValueError(f"Invalid Swift format (need at least type ID): {arr}")
 
         type_id = arr[0]
+
+        # Null is special: encoded as [0] without a value element
+        if type_id == 0:
+            return Value(None)
+
+        # All other types need a value element
+        if len(arr) < 2:
+            raise ValueError(f"Invalid Swift format (need value for type {type_id}): {arr}")
+
         raw_value = arr[1]
 
         # Map Swift type IDs to Python handling
