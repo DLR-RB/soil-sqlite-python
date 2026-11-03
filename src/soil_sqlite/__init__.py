@@ -29,10 +29,14 @@ from __future__ import annotations
 from .storage import SQLiteStorage
 from .encoding import BlobEncoding, JsonEncoding
 from .error import SQLiteOperation, SQLiteErrorHandler, SQLiteErrorContext
+from .debug_export import DebugExporter
 
 __all__ = [
     # Main storage class
     "SQLiteStorage",
+
+    # Debug exporter
+    "DebugExporter",
 
     # Encoding
     "BlobEncoding",
