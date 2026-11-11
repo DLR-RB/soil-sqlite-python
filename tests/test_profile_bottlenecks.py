@@ -11,6 +11,7 @@ Usage:
     uv run python -m pytest tests/test_profile_bottlenecks.py -v -s
 """
 
+import asyncio
 import cProfile
 import io
 import os
@@ -144,6 +145,51 @@ class PerformanceProfiler:
                 decode_time=timing['decode']
             )
             self.results.append(result)
+
+    async def profile_write_samples_async(self, count: int, batch_size: int = 1) -> None:
+        """
+        Profile writing samples (async version).
+
+        Parameters
+        ----------
+        count : int
+            Number of samples to write.
+        batch_size : int
+            Samples per batch (1 = individual writes).
+        """
+        for i in range(0, count, batch_size):
+            batch_end = min(i + batch_size, count)
+
+            if batch_size == 1:
+                # Individual write
+                tree = SampleTree.ofValue(Value(i))
+                request = self.storage.accept(tree, Path(["perf", f"item_{i}"]))
+                await request.wait()
+            else:
+                # Batch write
+                samples = [
+                    Sample(Value(j), Timestamp.fromTimeIntervalSince1970(float(j)))
+                    for j in range(i, batch_end)
+                ]
+                tree = SampleTree(samples)
+                request = self.storage.accept(tree, Path(["perf", "batch"]))
+                await request.wait()
+
+    async def profile_read_samples_async(self, count: int) -> List:
+        """
+        Profile reading samples (async version).
+
+        Parameters
+        ----------
+        count : int
+            Number of samples to read.
+        """
+        result = []
+        for i in range(count):
+            sample = await self.storage.currentSample(Path(["perf", f"item_{i}"]))
+            if sample:
+                result.append(sample.value)
+        return result
 
     def profile_write_samples(self, count: int, batch_size: int = 1) -> ProfileResult:
         """
@@ -429,6 +475,59 @@ class PerformanceProfiler:
         self.storage.close()
 
 
+async def run_comprehensive_profiling_async() -> PerformanceProfiler:
+    """
+    Run comprehensive performance profiling (async version).
+
+    Returns
+    -------
+    PerformanceProfiler
+        Profiler with collected data.
+    """
+    temp_dir = tempfile.mkdtemp()
+    db_path = os.path.join(temp_dir, "profile_test.sqlite")
+
+    print("Starting comprehensive performance profiling...")
+    print(f"Database: {db_path}")
+
+    profiler = PerformanceProfiler(db_path)
+
+    try:
+        # Test 1: Individual writes (simulates many small transactions)
+        print("\n[1/6] Profiling individual writes (1000 samples)...")
+        await profiler.profile_write_samples_async(1000, batch_size=1)
+
+        # Test 2: Batch writes (single transaction per batch)
+        print("[2/6] Profiling batch writes (1000 samples, batch=100)...")
+        await profiler.profile_write_samples_async(1000, batch_size=100)
+
+        # Test 3: Large batch (single transaction)
+        print("[3/6] Profiling large batch (1000 samples, batch=1000)...")
+        await profiler.profile_write_samples_async(1000, batch_size=1000)
+
+        # Test 4: Individual reads
+        print("[4/6] Profiling individual reads (1000 samples)...")
+        await profiler.profile_read_samples_async(1000)
+
+        # Test 5: Batch read
+        print("[5/6] Profiling batch read (1000 samples)...")
+        samples = profiler.storage.samples(Path(["perf", "batch"]))
+        _ = [s.value for s in samples]
+
+        # Test 6: Tree operations
+        print("[6/6] Profiling tree operations (depth=5, breadth=10)...")
+        profiler.profile_tree_operations(depth=5, breadth=10)
+
+        # Print report
+        profiler.print_report()
+
+        return profiler
+
+    finally:
+        profiler.close()
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+
 def run_comprehensive_profiling() -> PerformanceProfiler:
     """
     Run comprehensive performance profiling.
@@ -481,95 +580,83 @@ def run_comprehensive_profiling() -> PerformanceProfiler:
         shutil.rmtree(temp_dir, ignore_errors=True)
 
 
-class TestProfileBottlenecks(unittest.TestCase):
+class TestProfileBottlenecks(unittest.IsolatedAsyncioTestCase):
     """Unit tests for performance profiling."""
 
-    def test_profiler_individual_writes(self) -> None:
+    async def asyncSetUp(self) -> None:
+        self.temp_dir = tempfile.mkdtemp()
+        self.db_path = os.path.join(self.temp_dir, "test.sqlite")
+
+    async def asyncTearDown(self) -> None:
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
+
+    async def test_profiler_individual_writes(self) -> None:
         """Profile individual write performance."""
-        temp_dir = tempfile.mkdtemp()
-        db_path = os.path.join(temp_dir, "test.sqlite")
+        profiler = PerformanceProfiler(self.db_path)
+        result = profiler.profile_write_samples(100, batch_size=1)
 
-        try:
-            profiler = PerformanceProfiler(db_path)
-            result = profiler.profile_write_samples(100, batch_size=1)
+        # Verify operation completed
+        self.assertGreater(result.total_time, 0)
 
-            # Verify operation completed
-            self.assertGreater(result.total_time, 0)
+        # Print specific result
+        print(f"\nIndividual writes (100 samples): {result.total_time:.3f}s")
+        print(f"  Encode: {result.encode_time:.3f}s")
+        print(f"  DB Write: {result.db_write_time:.3f}s")
+        print(f"  Commit: {result.commit_time:.3f}s")
 
-            # Print specific result
-            print(f"\nIndividual writes (100 samples): {result.total_time:.3f}s")
-            print(f"  Encode: {result.encode_time:.3f}s")
-            print(f"  DB Write: {result.db_write_time:.3f}s")
-            print(f"  Commit: {result.commit_time:.3f}s")
+        profiler.close()
 
-            profiler.close()
-        finally:
-            shutil.rmtree(temp_dir, ignore_errors=True)
-
-    def test_profiler_batch_writes(self) -> None:
+    async def test_profiler_batch_writes(self) -> None:
         """Profile batch write performance."""
-        temp_dir = tempfile.mkdtemp()
-        db_path = os.path.join(temp_dir, "test.sqlite")
+        profiler = PerformanceProfiler(self.db_path)
+        result = profiler.profile_write_samples(100, batch_size=100)
 
-        try:
-            profiler = PerformanceProfiler(db_path)
-            result = profiler.profile_write_samples(100, batch_size=100)
+        print(f"\nBatch writes (100 samples, batch=100): {result.total_time:.3f}s")
+        print(f"  Encode: {result.encode_time:.3f}s")
+        print(f"  DB Write: {result.db_write_time:.3f}s")
+        print(f"  Commit: {result.commit_time:.3f}s")
 
-            print(f"\nBatch writes (100 samples, batch=100): {result.total_time:.3f}s")
-            print(f"  Encode: {result.encode_time:.3f}s")
-            print(f"  DB Write: {result.db_write_time:.3f}s")
-            print(f"  Commit: {result.commit_time:.3f}s")
+        # Batch should be faster than individual
+        profiler.close()
 
-            # Batch should be faster than individual
-            profiler.close()
-        finally:
-            shutil.rmtree(temp_dir, ignore_errors=True)
-
-    def test_bottleneck_analysis(self) -> None:
+    async def test_bottleneck_analysis(self) -> None:
         """Test bottleneck analysis."""
-        temp_dir = tempfile.mkdtemp()
-        db_path = os.path.join(temp_dir, "test.sqlite")
+        profiler = PerformanceProfiler(self.db_path)
 
-        try:
-            profiler = PerformanceProfiler(db_path)
+        # Run some operations
+        profiler.profile_write_samples(50, batch_size=1)
+        profiler.profile_write_samples(50, batch_size=50)
+        profiler.profile_read_samples(50, batch=False)
 
-            # Run some operations
-            profiler.profile_write_samples(50, batch_size=1)
-            profiler.profile_write_samples(50, batch_size=50)
-            profiler.profile_read_samples(50, batch=False)
+        # Get analysis
+        analysis = profiler.analyze_bottlenecks()
 
-            # Get analysis
-            analysis = profiler.analyze_bottlenecks()
+        # Verify analysis has required fields
+        self.assertIn("summary", analysis)
+        self.assertIn("bottleneck", analysis)
+        self.assertIn("primary_bottleneck", analysis["bottleneck"])
 
-            # Verify analysis has required fields
-            self.assertIn("summary", analysis)
-            self.assertIn("bottleneck", analysis)
-            self.assertIn("primary_bottleneck", analysis["bottleneck"])
+        print("\nBottleneck Analysis:")
+        print(f"  Primary: {analysis['bottleneck']['primary_bottleneck']}")
+        print(f"  Recommendation: {analysis['bottleneck']['recommendation'][:100]}...")
 
-            print("\nBottleneck Analysis:")
-            print(f"  Primary: {analysis['bottleneck']['primary_bottleneck']}")
-            print(f"  Recommendation: {analysis['bottleneck']['recommendation'][:100]}...")
+        profiler.close()
 
-            profiler.close()
-        finally:
-            shutil.rmtree(temp_dir, ignore_errors=True)
-
-    def test_tree_profiling(self) -> None:
+    async def test_tree_profiling(self) -> None:
         """Profile tree operations."""
-        temp_dir = tempfile.mkdtemp()
-        db_path = os.path.join(temp_dir, "test.sqlite")
+        profiler = PerformanceProfiler(self.db_path)
+        result = profiler.profile_tree_operations(depth=3, breadth=5)
 
-        try:
-            profiler = PerformanceProfiler(db_path)
-            result = profiler.profile_tree_operations(depth=3, breadth=5)
+        print(f"\nTree operations (depth=3, breadth=5): {result.total_time:.3f}s")
 
-            print(f"\nTree operations (depth=3, breadth=5): {result.total_time:.3f}s")
+        profiler.close()
 
-            profiler.close()
-        finally:
-            shutil.rmtree(temp_dir, ignore_errors=True)
+
+async def main():
+    """Main entry point for standalone profiling."""
+    await run_comprehensive_profiling_async()
 
 
 if __name__ == "__main__":
     # Run comprehensive profiling standalone
-    profiler = run_comprehensive_profiling()
+    run_comprehensive_profiling()

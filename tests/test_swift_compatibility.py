@@ -20,6 +20,7 @@ These tests mirror the Swift tests in:
 soil-sqlite-swift/Tests/SQLiteTests/StorageTests.swift
 """
 
+import asyncio
 import json
 import os
 import shutil
@@ -77,68 +78,71 @@ def make_swift_format_map(entries: dict[str, list]) -> list:
 # Test Class
 # =============================================================================
 
-class TestSwiftCompatibility(unittest.TestCase):
+class TestSwiftCompatibility(unittest.IsolatedAsyncioTestCase):
     """
     Tests that verify soil-sqlite-python can read and write Swift-compatible data.
 
     These tests mirror the Swift tests from soil-sqlite-swift/Tests/SQLiteTests/
     """
 
-    def setUp(self) -> None:
+    async def asyncSetUp(self) -> None:
         """Create a temporary database for each test."""
         self.temp_dir = tempfile.mkdtemp()
         self.db_path = os.path.join(self.temp_dir, "swift_compat_test.sqlite")
         self.storage = SQLiteStorage(self.db_path)
 
-    def tearDown(self) -> None:
+    async def asyncTearDown(self) -> None:
         """Clean up temporary files."""
-        self.storage.close()
+        await self.storage.shutdown()
         shutil.rmtree(self.temp_dir, ignore_errors=True)
 
     # -------------------------------------------------------------------------
     # Path Encoding Tests (mirrors Swift: testPathValues)
     # -------------------------------------------------------------------------
 
-    def test_path_values_simple(self) -> None:
+    async def test_path_values_simple(self) -> None:
         """Test path encoding: .path(["a", "b", "c"])"""
         from soil.data import Path as DataPath
         path_value = Value(DataPath(["a", "b", "c"]))
-        self.storage.accept(
+        request = self.storage.accept(
             SampleTree.ofValue(path_value),
             Path(["test", "path", "simple"])
         )
+        await request.wait()
 
-        sample = self.storage.current_sample(Path(["test", "path", "simple"]))
+        sample = await self.storage.currentSample(Path(["test", "path", "simple"]))
         self.assertIsNotNone(sample)
         assert sample is not None
         self.assertEqual(sample.value.type, ValueType.PATH)
         self.assertEqual([str(c) for c in sample.value.pathValue], ["a", "b", "c"])
 
-    def test_path_values_empty(self) -> None:
+    async def test_path_values_empty(self) -> None:
         """Test empty path: .path([])"""
         from soil.data import Path as DataPath
         path_value = Value(DataPath([]))
-        self.storage.accept(
+        request = self.storage.accept(
             SampleTree.ofValue(path_value),
             Path(["test", "path", "empty"])
         )
+        await request.wait()
 
-        sample = self.storage.current_sample(Path(["test", "path", "empty"]))
+        sample = await self.storage.currentSample(Path(["test", "path", "empty"]))
         self.assertIsNotNone(sample)
         assert sample is not None
         self.assertEqual(sample.value.type, ValueType.PATH)
         self.assertEqual([str(c) for c in sample.value.pathValue], [])
 
-    def test_path_values_with_special_chars(self) -> None:
+    async def test_path_values_with_special_chars(self) -> None:
         """Test path with special characters in components."""
         from soil.data import Path as DataPath
         path_value = Value(DataPath(["with space", "with/slash", "with.dot"]))
-        self.storage.accept(
+        request = self.storage.accept(
             SampleTree.ofValue(path_value),
             Path(["test", "path", "special"])
         )
+        await request.wait()
 
-        sample = self.storage.current_sample(Path(["test", "path", "special"]))
+        sample = await self.storage.currentSample(Path(["test", "path", "special"]))
         self.assertIsNotNone(sample)
         assert sample is not None
         self.assertEqual(sample.value.type, ValueType.PATH)
@@ -148,7 +152,7 @@ class TestSwiftCompatibility(unittest.TestCase):
     # List Encoding Tests (mirrors Swift: testListValues)
     # -------------------------------------------------------------------------
 
-    def test_list_values_mixed_types(self) -> None:
+    async def test_list_values_mixed_types(self) -> None:
         """
         Test list with mixed types (mirrors Swift testListValues).
 
@@ -160,8 +164,7 @@ class TestSwiftCompatibility(unittest.TestCase):
             .data(.init(repeating: 4, count: 42))
         ])
         """
-        import base64
-        data_bytes = bytes(repeating(4, count=42))
+        data_bytes = bytes([4] * 42)
 
         list_value = Value([
             Value(123),
@@ -170,12 +173,13 @@ class TestSwiftCompatibility(unittest.TestCase):
             Value(data_bytes)
         ])
 
-        self.storage.accept(
+        request = self.storage.accept(
             SampleTree.ofValue(list_value),
             Path(["test", "list", "mixed"])
         )
+        await request.wait()
 
-        sample = self.storage.current_sample(Path(["test", "list", "mixed"]))
+        sample = await self.storage.currentSample(Path(["test", "list", "mixed"]))
         self.assertIsNotNone(sample)
         assert sample is not None
         self.assertEqual(sample.value.type, ValueType.LIST)
@@ -192,19 +196,20 @@ class TestSwiftCompatibility(unittest.TestCase):
         self.assertEqual(items[3].type, ValueType.DATA)
         self.assertEqual(items[3].dataValue, data_bytes)
 
-    def test_list_values_nested(self) -> None:
+    async def test_list_values_nested(self) -> None:
         """Test nested list: [[1, 2], [3, 4]]"""
         nested_list = Value([
             Value([Value(1), Value(2)]),
             Value([Value(3), Value(4)])
         ])
 
-        self.storage.accept(
+        request = self.storage.accept(
             SampleTree.ofValue(nested_list),
             Path(["test", "list", "nested"])
         )
+        await request.wait()
 
-        sample = self.storage.current_sample(Path(["test", "list", "nested"]))
+        sample = await self.storage.currentSample(Path(["test", "list", "nested"]))
         self.assertIsNotNone(sample)
         assert sample is not None
         self.assertEqual(sample.value.type, ValueType.LIST)
@@ -220,16 +225,17 @@ class TestSwiftCompatibility(unittest.TestCase):
         self.assertEqual(inner1[0].intValue, 1)
         self.assertEqual(inner1[1].intValue, 2)
 
-    def test_list_values_empty(self) -> None:
+    async def test_list_values_empty(self) -> None:
         """Test empty list: []"""
         empty_list = Value([])
 
-        self.storage.accept(
+        request = self.storage.accept(
             SampleTree.ofValue(empty_list),
             Path(["test", "list", "empty"])
         )
+        await request.wait()
 
-        sample = self.storage.current_sample(Path(["test", "list", "empty"]))
+        sample = await self.storage.currentSample(Path(["test", "list", "empty"]))
         self.assertIsNotNone(sample)
         assert sample is not None
         self.assertEqual(sample.value.type, ValueType.LIST)
@@ -239,7 +245,7 @@ class TestSwiftCompatibility(unittest.TestCase):
     # Map Encoding Tests (mirrors Swift: testMapValues)
     # -------------------------------------------------------------------------
 
-    def test_map_values_mixed_types(self) -> None:
+    async def test_map_values_mixed_types(self) -> None:
         """
         Test map with mixed types (mirrors Swift testMapValues).
 
@@ -251,7 +257,7 @@ class TestSwiftCompatibility(unittest.TestCase):
             "d": .data(.init(repeating: 4, count: 42))
         ])
         """
-        data_bytes = bytes(repeating(4, count=42))
+        data_bytes = bytes([4] * 42)
 
         map_value = Value({
             "a": Value(123),
@@ -260,12 +266,13 @@ class TestSwiftCompatibility(unittest.TestCase):
             "d": Value(data_bytes)
         })
 
-        self.storage.accept(
+        request = self.storage.accept(
             SampleTree.ofValue(map_value),
             Path(["test", "map", "mixed"])
         )
+        await request.wait()
 
-        sample = self.storage.current_sample(Path(["test", "map", "mixed"]))
+        sample = await self.storage.currentSample(Path(["test", "map", "mixed"]))
         self.assertIsNotNone(sample)
         assert sample is not None
         self.assertEqual(sample.value.type, ValueType.MAP)
@@ -281,7 +288,7 @@ class TestSwiftCompatibility(unittest.TestCase):
         self.assertEqual(entries["d"].type, ValueType.DATA)
         self.assertEqual(entries["d"].dataValue, data_bytes)
 
-    def test_map_values_nested(self) -> None:
+    async def test_map_values_nested(self) -> None:
         """Test nested map: {"outer": {"inner": 42}}"""
         nested_map = Value({
             "outer": Value({
@@ -289,12 +296,13 @@ class TestSwiftCompatibility(unittest.TestCase):
             })
         })
 
-        self.storage.accept(
+        request = self.storage.accept(
             SampleTree.ofValue(nested_map),
             Path(["test", "map", "nested"])
         )
+        await request.wait()
 
-        sample = self.storage.current_sample(Path(["test", "map", "nested"]))
+        sample = await self.storage.currentSample(Path(["test", "map", "nested"]))
         self.assertIsNotNone(sample)
         assert sample is not None
         self.assertEqual(sample.value.type, ValueType.MAP)
@@ -308,22 +316,23 @@ class TestSwiftCompatibility(unittest.TestCase):
         self.assertEqual(inner["inner"].type, ValueType.INTEGER)
         self.assertEqual(inner["inner"].intValue, 42)
 
-    def test_map_values_empty(self) -> None:
+    async def test_map_values_empty(self) -> None:
         """Test empty map: {}"""
         empty_map = Value({})
 
-        self.storage.accept(
+        request = self.storage.accept(
             SampleTree.ofValue(empty_map),
             Path(["test", "map", "empty"])
         )
+        await request.wait()
 
-        sample = self.storage.current_sample(Path(["test", "map", "empty"]))
+        sample = await self.storage.currentSample(Path(["test", "map", "empty"]))
         self.assertIsNotNone(sample)
         assert sample is not None
         self.assertEqual(sample.value.type, ValueType.MAP)
         self.assertEqual(sample.value.mapValue, {})
 
-    def test_map_values_special_keys(self) -> None:
+    async def test_map_values_special_keys(self) -> None:
         """Test map with special keys (slash, dot, space)."""
         map_value = Value({
             "key/with/slash": Value(1),
@@ -331,12 +340,13 @@ class TestSwiftCompatibility(unittest.TestCase):
             "key with space": Value(3)
         })
 
-        self.storage.accept(
+        request = self.storage.accept(
             SampleTree.ofValue(map_value),
             Path(["test", "map", "special_keys"])
         )
+        await request.wait()
 
-        sample = self.storage.current_sample(Path(["test", "map", "special_keys"]))
+        sample = await self.storage.currentSample(Path(["test", "map", "special_keys"]))
         self.assertIsNotNone(sample)
         assert sample is not None
         self.assertEqual(sample.value.type, ValueType.MAP)
@@ -350,53 +360,57 @@ class TestSwiftCompatibility(unittest.TestCase):
     # Basic Round-Trip Tests (mirrors Swift: saveAndGetSamples)
     # -------------------------------------------------------------------------
 
-    def test_roundtrip_integer(self) -> None:
+    async def test_roundtrip_integer(self) -> None:
         """Test integer round-trip."""
-        self.storage.accept(
+        request = self.storage.accept(
             SampleTree.ofValue(Value(123)),
             Path(["test", "roundtrip", "int"])
         )
+        await request.wait()
 
-        sample = self.storage.current_sample(Path(["test", "roundtrip", "int"]))
+        sample = await self.storage.currentSample(Path(["test", "roundtrip", "int"]))
         self.assertIsNotNone(sample)
         assert sample is not None
         self.assertEqual(sample.value.type, ValueType.INTEGER)
         self.assertEqual(sample.value.intValue, 123)
 
-    def test_roundtrip_double(self) -> None:
+    async def test_roundtrip_double(self) -> None:
         """Test double round-trip."""
-        self.storage.accept(
+        request = self.storage.accept(
             SampleTree.ofValue(Value(3.14159)),
             Path(["test", "roundtrip", "double"])
         )
+        await request.wait()
 
-        sample = self.storage.current_sample(Path(["test", "roundtrip", "double"]))
+        sample = await self.storage.currentSample(Path(["test", "roundtrip", "double"]))
         self.assertIsNotNone(sample)
         assert sample is not None
         self.assertEqual(sample.value.type, ValueType.DOUBLE)
         self.assertAlmostEqual(sample.value.doubleValue, 3.14159, places=5)
 
-    def test_roundtrip_string(self) -> None:
+    async def test_roundtrip_string(self) -> None:
         """Test string round-trip."""
-        self.storage.accept(
+        request = self.storage.accept(
             SampleTree.ofValue(Value("hello world")),
             Path(["test", "roundtrip", "string"])
         )
+        await request.wait()
 
-        sample = self.storage.current_sample(Path(["test", "roundtrip", "string"]))
+        sample = await self.storage.currentSample(Path(["test", "roundtrip", "string"]))
         self.assertIsNotNone(sample)
         assert sample is not None
         self.assertEqual(sample.value.type, ValueType.STRING)
         self.assertEqual(sample.value.stringValue, "hello world")
 
-    def test_roundtrip_null(self) -> None:
+    async def test_roundtrip_null(self) -> None:
         """Test null round-trip."""
-        self.storage.accept(
+        request = self.storage.accept(
             SampleTree.ofValue(Value(None)),
             Path(["test", "roundtrip", "null"])
         )
+        await request.wait()
 
-        sample = self.storage.current_sample(Path(["test", "roundtrip", "null"]))
+        sample = await self.storage.currentSample(Path(["test", "roundtrip", "null"]))
         self.assertIsNotNone(sample)
         assert sample is not None
         self.assertEqual(sample.value.type, ValueType.NONE)
@@ -405,7 +419,7 @@ class TestSwiftCompatibility(unittest.TestCase):
     # Tree Tests (mirrors Swift: getSubTree, subTreeWithDepth)
     # -------------------------------------------------------------------------
 
-    def test_get_subtree(self) -> None:
+    async def test_get_subtree(self) -> None:
         """
         Test subtree retrieval (mirrors Swift getSubTree).
 
@@ -420,21 +434,24 @@ class TestSwiftCompatibility(unittest.TestCase):
         """
         now = Timestamp.now()
 
-        self.storage.accept(
+        request = self.storage.accept(
             SampleTree.ofValue(Value(123), timestamp=now),
             Path(["a", "b", "c"])
         )
-        self.storage.accept(
+        await request.wait()
+        request = self.storage.accept(
             SampleTree.ofValue(Value(3.14), timestamp=now),
             Path(["a", "b", "d"])
         )
-        self.storage.accept(
+        await request.wait()
+        request = self.storage.accept(
             SampleTree.ofValue(Value("some"), timestamp=now),
             Path(["a", "e"])
         )
+        await request.wait()
 
         # Get full tree at "a"
-        tree = self.storage.tree(Path(["a"]))
+        tree = await self.storage.tree(Path(["a"]))
 
         # Verify structure
         self.assertEqual(len(tree.samples), 0)
@@ -464,25 +481,28 @@ class TestSwiftCompatibility(unittest.TestCase):
         self.assertEqual(len(e.samples), 1)
         self.assertEqual(e.samples[0].value.stringValue, "some")
 
-    def test_subtree_with_depth_1(self) -> None:
+    async def test_subtree_with_depth_1(self) -> None:
         """Test subtree retrieval with depth=1."""
         now = Timestamp.now()
 
-        self.storage.accept(
+        request = self.storage.accept(
             SampleTree.ofValue(Value(123), timestamp=now),
             Path(["a", "b", "c"])
         )
-        self.storage.accept(
+        await request.wait()
+        request = self.storage.accept(
             SampleTree.ofValue(Value(3.14), timestamp=now),
             Path(["a", "b", "d"])
         )
-        self.storage.accept(
+        await request.wait()
+        request = self.storage.accept(
             SampleTree.ofValue(Value("some"), timestamp=now),
             Path(["a", "e"])
         )
+        await request.wait()
 
         # Get tree with depth=1
-        tree = self.storage.tree(Path(["a"]), depth=1)
+        tree = await self.storage.tree(Path(["a"]), depth=1)
 
         self.assertEqual(len(tree.samples), 0)
         self.assertEqual(len(tree.children), 2)  # b and e
@@ -498,17 +518,18 @@ class TestSwiftCompatibility(unittest.TestCase):
         self.assertEqual(len(e.samples), 1)
         self.assertEqual(e.samples[0].value.stringValue, "some")
 
-    def test_subtree_with_depth_0(self) -> None:
+    async def test_subtree_with_depth_0(self) -> None:
         """Test subtree retrieval with depth=0."""
         now = Timestamp.now()
 
-        self.storage.accept(
+        request = self.storage.accept(
             SampleTree.ofValue(Value(123), timestamp=now),
             Path(["a", "b", "c"])
         )
+        await request.wait()
 
         # Get tree with depth=0
-        tree = self.storage.tree(Path(["a"]), depth=0)
+        tree = await self.storage.tree(Path(["a"]), depth=0)
 
         self.assertEqual(len(tree.samples), 0)
         self.assertEqual(len(tree.children), 0)
@@ -517,7 +538,7 @@ class TestSwiftCompatibility(unittest.TestCase):
     # Upsert Tests (mirrors Swift: testInsertDuplicate)
     # -------------------------------------------------------------------------
 
-    def test_upsert_same_timestamp(self) -> None:
+    async def test_upsert_same_timestamp(self) -> None:
         """
         Test upsert behavior (mirrors Swift testInsertDuplicate).
 
@@ -527,24 +548,26 @@ class TestSwiftCompatibility(unittest.TestCase):
         path = Path(["test", "upsert", "path"])
 
         # First write
-        self.storage.accept(
+        request = self.storage.accept(
             SampleTree.ofValue(Value(123), timestamp=now),
             path
         )
+        await request.wait()
 
         # Verify first value
-        samples = self.storage.samples(path)
+        samples = await self.storage.samples(path)
         self.assertEqual(len(samples), 1)
         self.assertEqual(samples[0].value.intValue, 123)
 
         # Overwrite with same timestamp
-        self.storage.accept(
+        request = self.storage.accept(
             SampleTree.ofValue(Value(42), timestamp=now),
             path
         )
+        await request.wait()
 
         # Should still have 1 sample with new value
-        samples = self.storage.samples(path)
+        samples = await self.storage.samples(path)
         self.assertEqual(len(samples), 1)
         self.assertEqual(samples[0].value.intValue, 42)
 
@@ -552,7 +575,7 @@ class TestSwiftCompatibility(unittest.TestCase):
     # Current Sample Tests (mirrors Swift: testCurrentSample)
     # -------------------------------------------------------------------------
 
-    def test_current_sample_latest(self) -> None:
+    async def test_current_sample_latest(self) -> None:
         """
         Test current_sample returns the latest sample (mirrors Swift testCurrentSample).
 
@@ -562,29 +585,34 @@ class TestSwiftCompatibility(unittest.TestCase):
         now = Timestamp.now()
 
         # Write samples in random order
-        self.storage.accept(
+        request = self.storage.accept(
             SampleTree.ofValue(Value(1), timestamp=now.adding(-5.0)),
             Path(["test", "current"])
         )
-        self.storage.accept(
+        await request.wait()
+        request = self.storage.accept(
             SampleTree.ofValue(Value(3), timestamp=now.adding(-3.0)),
             Path(["test", "current"])
         )
-        self.storage.accept(
+        await request.wait()
+        request = self.storage.accept(
             SampleTree.ofValue(Value(5), timestamp=now.adding(-1.0)),  # Latest
             Path(["test", "current"])
         )
-        self.storage.accept(
+        await request.wait()
+        request = self.storage.accept(
             SampleTree.ofValue(Value(4), timestamp=now.adding(-2.0)),
             Path(["test", "current"])
         )
-        self.storage.accept(
+        await request.wait()
+        request = self.storage.accept(
             SampleTree.ofValue(Value(2), timestamp=now.adding(-4.0)),
             Path(["test", "current"])
         )
+        await request.wait()
 
         # current_sample should return the latest (value=5)
-        sample = self.storage.current_sample(Path(["test", "current"]))
+        sample = await self.storage.currentSample(Path(["test", "current"]))
         self.assertIsNotNone(sample)
         assert sample is not None
         self.assertEqual(sample.value.intValue, 5)
@@ -593,7 +621,7 @@ class TestSwiftCompatibility(unittest.TestCase):
     # Time Range Tests (mirrors Swift: testSamplesInRange)
     # -------------------------------------------------------------------------
 
-    def test_samples_in_time_range(self) -> None:
+    async def test_samples_in_time_range(self) -> None:
         """
         Test time range query (mirrors Swift testSamplesInRange).
         """
@@ -603,43 +631,51 @@ class TestSwiftCompatibility(unittest.TestCase):
         path = Path(["test", "time_range"])
 
         # Write samples in last hour
-        self.storage.accept(
+        request = self.storage.accept(
             SampleTree.ofValue(Value(1), timestamp=now.adding(-5.0)),
             path
         )
-        self.storage.accept(
+        await request.wait()
+        request = self.storage.accept(
             SampleTree.ofValue(Value(3), timestamp=now.adding(-3.0)),
             path
         )
-        self.storage.accept(
+        await request.wait()
+        request = self.storage.accept(
             SampleTree.ofValue(Value(5), timestamp=now.adding(-1.0)),
             path
         )
-        self.storage.accept(
+        await request.wait()
+        request = self.storage.accept(
             SampleTree.ofValue(Value(4), timestamp=now.adding(-2.0)),
             path
         )
-        self.storage.accept(
+        await request.wait()
+        request = self.storage.accept(
             SampleTree.ofValue(Value(2), timestamp=now.adding(-4.0)),
             path
         )
+        await request.wait()
 
         # Write samples older than 1 hour
-        self.storage.accept(
+        request = self.storage.accept(
             SampleTree.ofValue(Value(11), timestamp=now.adding(-3605.0)),
             path
         )
-        self.storage.accept(
+        await request.wait()
+        request = self.storage.accept(
             SampleTree.ofValue(Value(13), timestamp=now.adding(-3603.0)),
             path
         )
-        self.storage.accept(
+        await request.wait()
+        request = self.storage.accept(
             SampleTree.ofValue(Value(15), timestamp=now.adding(-3601.0)),
             path
         )
+        await request.wait()
 
         # Query last hour only
-        samples = self.storage.samples(path, start=last_hour, end=now)
+        samples = await self.storage.samples(path, start=last_hour, end=now)
         self.assertEqual(len(samples), 5)  # Only recent samples
 
 

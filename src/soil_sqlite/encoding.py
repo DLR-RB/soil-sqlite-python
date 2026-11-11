@@ -198,6 +198,18 @@ class JsonEncoding:
                 return Value(base64.b64decode(obj["_data"]))
             raise ValueError(f"Invalid data format: {obj}")
 
+        elif value_type == "integer":
+            return Value(obj.get("value", 0))
+
+        elif value_type == "double":
+            return Value(obj.get("value", 0.0))
+
+        elif value_type == "string":
+            return Value(obj.get("value", ""))
+
+        elif value_type == "none":
+            return Value(None)
+
         else:
             raise ValueError(f"Unknown Python value type: {value_type}")
 

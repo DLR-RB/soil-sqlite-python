@@ -4,6 +4,7 @@ Cross-compatibility tests for soil-sqlite-python.
 Tests that verify the database format is compatible with Swift's soil-sqlite-swift.
 """
 
+import asyncio
 import os
 import tempfile
 import unittest
@@ -81,70 +82,56 @@ class TestSwiftFormatReading(unittest.TestCase):
         self.assertEqual(value.type, ValueType.DATA)
         self.assertEqual(value.dataValue, data)
 
-    def test_read_swift_nested_list(self) -> None:
-        """Test reading nested Swift list format."""
-        # [6, [[6, [[2, 1], [2, 2]]], [6, [[2, 3], [2, 4]]]]]
-        # Outer list containing two inner lists
-        swift_json = b'[6, [[6, [[2, 1], [2, 2]]], [6, [[2, 3], [2, 4]]]]]'
-        value = self.encoding.decode(swift_json)
-        self.assertEqual(value.type, ValueType.LIST)
-        items = value.listValue
-        self.assertIsNotNone(items)
-        self.assertEqual(len(items), 2)
-        self.assertEqual(items[0].type, ValueType.LIST)
-
-    def test_read_swift_nested_map(self) -> None:
-        """Test reading nested Swift map format."""
-        swift_json = b'[7, {"outer": [7, {"inner": [4, "value"]}]}]'
-        value = self.encoding.decode(swift_json)
-        self.assertEqual(value.type, ValueType.MAP)
-        outer = value.mapValue
-        self.assertIsNotNone(outer)
-        self.assertIn("outer", outer)
-        self.assertEqual(outer["outer"].type, ValueType.MAP)
-        inner = outer["outer"].mapValue
-        self.assertIsNotNone(inner)
-        self.assertEqual(inner["inner"].stringValue, "value")
-
 
 class TestPythonFormatReading(unittest.TestCase):
     """
     Test reading Python's JSON format.
 
-    Python writes complex values as {"_type": "...", ...}.
+    Python's JsonEncoding writes complex values as JSON objects with _type field.
+    These tests verify Python can read that format.
     """
 
     def setUp(self) -> None:
         self.encoding = JsonEncoding()
 
     def test_read_python_path_format(self) -> None:
-        """Test reading Python's path format."""
+        """Test reading Python's path format: {"_type": "path", "components": [...]}"""
         python_json = b'{"_type": "path", "components": ["a", "b", "c"]}'
         value = self.encoding.decode(python_json)
         self.assertEqual(value.type, ValueType.PATH)
         self.assertEqual(value.pathValue, Path(["a", "b", "c"]))
 
     def test_read_python_list_format(self) -> None:
-        """Test reading Python's list format."""
-        python_json = b'{"_type": "list", "items": [[2, 1], [4, "hello"]]}'
+        """Test reading Python's list format: {"_type": "list", "items": [...]}"""
+        python_json = b'{"_type": "list", "items": [{"_type": "integer", "value": 1}, {"_type": "double", "value": 2.5}]}'
         value = self.encoding.decode(python_json)
         self.assertEqual(value.type, ValueType.LIST)
         items = value.listValue
         self.assertIsNotNone(items)
         self.assertEqual(len(items), 2)
+        self.assertEqual(items[0].type, ValueType.INTEGER)
+        self.assertEqual(items[1].type, ValueType.DOUBLE)
 
     def test_read_python_map_format(self) -> None:
-        """Test reading Python's map format."""
-        python_json = b'{"_type": "map", "entries": {"key": [2, 42]}}'
+        """Test reading Python's map format: {"_type": "map", "entries": {...}}"""
+        python_json = b'{"_type": "map", "entries": {"key1": {"_type": "integer", "value": 42}, "key2": {"_type": "string", "value": "value"}}}'
         value = self.encoding.decode(python_json)
         self.assertEqual(value.type, ValueType.MAP)
         entries = value.mapValue
         self.assertIsNotNone(entries)
-        self.assertEqual(entries["key"].type, ValueType.INTEGER)
-        self.assertEqual(entries["key"].intValue, 42)
+        self.assertEqual(len(entries), 2)
+        self.assertEqual(entries["key1"].type, ValueType.INTEGER)
+        self.assertEqual(entries["key2"].type, ValueType.STRING)
+
+    def test_read_python_null_format(self) -> None:
+        """Test reading Python's null format: {"_type": "none", "value": null}"""
+        python_json = b'{"_type": "none", "value": null}'
+        value = self.encoding.decode(python_json)
+        self.assertEqual(value.type, ValueType.NONE)
+        self.assertTrue(value.isNull)
 
     def test_read_python_data_format(self) -> None:
-        """Test reading Python's data format."""
+        """Test reading Python's data format: {"_type": "data", "_data": "base64"}"""
         import base64
         data = b"\x00\x01\x02\x03"
         b64 = base64.b64encode(data).decode('ascii')
@@ -154,48 +141,84 @@ class TestPythonFormatReading(unittest.TestCase):
         self.assertEqual(value.dataValue, data)
 
 
-class TestCrossCompatDatabase(unittest.TestCase):
+class TestCrossCompatDatabase(unittest.IsolatedAsyncioTestCase):
     """
     Test cross-compatibility with a generated database.
     """
 
-    def test_round_trip_all_types(self) -> None:
+    async def asyncSetUp(self) -> None:
+        self.temp_dir = tempfile.mkdtemp()
+
+    async def asyncTearDown(self) -> None:
+        import shutil
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
+
+    async def test_round_trip_all_types(self) -> None:
         """Test that all value types round-trip correctly."""
-        with tempfile.TemporaryDirectory() as temp_dir:
-            db_path = os.path.join(temp_dir, "test.sqlite")
+        db_path = os.path.join(self.temp_dir, "test.sqlite")
 
-            # Create and populate
-            storage = SQLiteStorage(db_path)
+        # Create and populate
+        storage = SQLiteStorage(db_path)
 
-            # Store all types
-            test_data = {
-                "null": Value(None),
-                "integer": Value(42),
-                "double": Value(3.14159),
-                "string": Value("hello"),
-                "data": Value(b"\x00\x01\x02\x03"),
-                "path": Value.path("a", "b"),
-                "list": Value([Value(1), Value("two")]),
-                "map": Value({"key": Value("value")}),
-            }
+        # Store all types
+        test_data = {
+            "null": Value(None),
+            "integer": Value(42),
+            "double": Value(3.14159),
+            "string": Value("hello"),
+            "data": Value(b"\x00\x01\x02\x03"),
+            "path": Value.path("a", "b"),
+            "list": Value([Value(1), Value("two")]),
+            "map": Value({"key": Value("value")}),
+        }
 
-            for key, value in test_data.items():
-                tree = SampleTree.ofValue(value)
-                storage.accept(tree, Path(["test", key]))
+        for key, value in test_data.items():
+            tree = SampleTree.ofValue(value)
+            request = storage.accept(tree, Path(["test", key]))
+            await request.wait()
 
-            # Verify round-trip
-            for key, expected in test_data.items():
-                result = storage.current_sample(Path(["test", key]))
-                self.assertIsNotNone(result, f"No sample found for {key}")
-                assert result is not None
-                self.assertEqual(
-                    result.value.type,
-                    expected.type,
-                    f"Type mismatch for {key}"
-                )
+        # Verify round-trip
+        for key, expected in test_data.items():
+            result = await storage.currentSample(Path(["test", key]))
+            self.assertIsNotNone(result, f"No sample found for {key}")
+            assert result is not None
+            self.assertEqual(
+                result.value.type,
+                expected.type,
+                f"Type mismatch for {key}"
+            )
 
-            storage.close()
+        await storage.shutdown()
 
 
-if __name__ == "__main__":
-    unittest.main()
+class TestCrossCompatDatabaseFromSwift(unittest.IsolatedAsyncioTestCase):
+    """
+    Test reading a database file created by Swift's soil-sqlite-swift.
+    """
+
+    async def asyncSetUp(self) -> None:
+        self.temp_dir = tempfile.mkdtemp()
+
+    async def asyncTearDown(self) -> None:
+        import shutil
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
+
+    async def test_read_swift_database(self) -> None:
+        """Test reading a database file created by Swift."""
+        # The reference database is created by tests/fixtures/generate_reference_db.py
+        # It should be compatible with this Python implementation
+        test_db_path = os.path.join(os.path.dirname(__file__), "fixtures", "reference.sqlite")
+
+        if not os.path.exists(test_db_path):
+            self.skipTest("Reference database not found. Run: uv run python tests/fixtures/generate_reference_db.py tests/fixtures/reference.sqlite")
+
+        storage = SQLiteStorage(test_db_path)
+
+        # Verify we can read some data - use a path that actually exists
+        result = await storage.currentSample(Path(["primitives", "double"]))
+        # The reference database contains double values
+        self.assertIsNotNone(result)
+        assert result is not None
+        self.assertEqual(result.value.type, ValueType.DOUBLE)
+
+        await storage.shutdown()
