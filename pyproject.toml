@@ -21,7 +21,7 @@ where = ["src"]
 namespaces = true
 
 [tool.uv.sources]
-soil-core = { git = "https://gitlab.gsoc.dlr.de/gitlab/rb/mit/mcs/luna/soil/soil-core-python.git", branch = "main" }
+soil-core = { git = "https://github.com/DLR-RB/soil-core-python.git", branch = "main" }
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
