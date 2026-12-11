@@ -1,84 +1,40 @@
 """
-Error handling for soil-sqlite-python.
+Errors of the SQLite storage.
 
-Follows the SOIL layer rule: core library stays silent,
-user-facing APIs fail visibly via error handler callback.
+The functions of the storage follow the SOIL storage interface and don't raise errors for failed operations.
+Instead, errors are passed to the optional `errorHandler` of the storage.
+Opening a database raises the errors directly.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from enum import Enum, auto
-from typing import Callable, Protocol
 
-from soil.data import Path
+class SQLiteStorageError(Exception):
+    """The base class of all errors of the SQLite storage"""
 
 
-class SQLiteOperation(Enum):
-    """Types of operations that can fail in SQLite storage."""
+class SQLiteError(SQLiteStorageError):
+    """An SQLite function returned an error code"""
 
-    # Write operations
-    WRITE_SAMPLES = auto()
-    WRITE_PATH = auto()
-
-    # Read operations
-    READ_SAMPLES = auto()
-    READ_PATH = auto()
-
-    # Delete operations
-    DELETE_SAMPLES = auto()
-
-    # Transaction handling
-    TRANSACTION = auto()
-
-    # Path information (lookup/creation)
-    PATH_INFO = auto()
+    def __init__(self, code: int, message: str) -> None:
+        super().__init__(f"SQLite error {code}: {message}")
+        self.code = code
+        """ The SQLite result code (e.g. `5` for `SQLITE_BUSY`), or `-1` if unknown """
+        self.message = message
+        """ The message of SQLite """
 
 
-@dataclass
-class SQLiteErrorContext:
-    """Context information for an error."""
+class InvalidValueError(SQLiteStorageError):
+    """A stored value could not be decoded"""
 
-    operation: SQLiteOperation
-    """The operation that failed."""
-
-    path: Path | None
-    """The path being operated on, if any."""
-
-    path_id: int | None
-    """The integer path ID, if known."""
-
-    error: Exception
-    """The underlying exception."""
+    def __init__(self, message: str) -> None:
+        super().__init__(f"Invalid stored value: {message}")
+        self.message = message
 
 
-class SQLiteErrorHandler(Protocol):
-    """
-    Protocol for error handlers.
+class UnsupportedSchemaVersionError(SQLiteStorageError):
+    """The database was created by a newer version of the library"""
 
-    Error handlers are called when an operation fails. The handler
-    can log, ignore, or re-raise the error.
-    """
-
-    def __call__(
-        self,
-        operation: SQLiteOperation,
-        path: Path | None,
-        path_id: int | None,
-        error: Exception
-    ) -> None:
-        """
-        Handle an error.
-
-        Parameters
-        ----------
-        operation : SQLiteOperation
-            The operation that failed.
-        path : Path | None
-            The path being operated on, if any.
-        path_id : int | None
-            The integer path ID, if known.
-        error : Exception
-            The underlying exception.
-        """
-        ...
+    def __init__(self, version: int) -> None:
+        super().__init__(f"Unsupported database schema version {version}")
+        self.version = version

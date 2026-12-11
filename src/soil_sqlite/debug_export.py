@@ -20,12 +20,11 @@ from __future__ import annotations
 
 import csv
 import json
-import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path as FsPath
 from typing import Any
 
-from soil.data import Path, Sample, SampleTree, Timestamp, Value, ValueType
+from soil.data import Path, Sample, SampleTree, Value, ValueType
 
 
 class DebugExporter:
@@ -86,7 +85,7 @@ class DebugExporter:
         # Track which paths we've exported
         self._exported_paths: set[tuple[str, ...]] = set()
 
-    def accept(self, tree: SampleTree, path: Path) -> None:
+    def accept(self, tree: SampleTree, path: Path = Path()):
         """
         Store a tree and update debug files.
 
@@ -98,10 +97,11 @@ class DebugExporter:
             The path where the tree should be stored.
         """
         # Store in database
-        self._storage.accept(tree, path)
+        request = self._storage.accept(tree, path)
 
         # Update debug files
         self._update_debug_files(path)
+        return request
 
     def _update_debug_files(self, changed_path: Path) -> None:
         """
@@ -117,16 +117,14 @@ class DebugExporter:
 
     def _export_all_paths(self) -> None:
         """Export all paths in the database to files."""
-        # Get the root node and walk all children
-        self._export_tree_recursive(
-            FsPath(self._output_dir),
-            []
-        )
+        tree = self._storage.treeSync()
+        self._export_tree_recursive(FsPath(self._output_dir), [], tree)
 
     def _export_tree_recursive(
         self,
         dir_path: FsPath,
-        path_components: list[str]
+        path_components: list[str],
+        tree: SampleTree,
     ) -> None:
         """
         Recursively export the tree structure.
@@ -137,101 +135,30 @@ class DebugExporter:
             Current directory path.
         path_components : list[str]
             Current path components.
+        tree : SampleTree
+            The tree at the current path.
         """
-        current_path = Path(path_components)
+        # The storage returns the newest sample first, the files start with the oldest
+        samples = sorted(tree.samples, key=lambda sample: sample.time)
 
-        # Get samples at this node
-        samples = self._storage.samples(current_path)
-
-        # Get children
-        children = self._get_children(path_components)
-
-        # Check if this node or any descendant has samples
-        has_samples = len(samples) > 0
-        has_descendant_with_samples = self._has_descendant_samples(path_components)
-
-        # Only write files if this node has samples or is in the path to samples
-        if has_samples:
+        if samples:
             if self._format == "json":
                 self._write_json_file(dir_path / "data.json", samples)
             else:
                 self._write_csv_file(dir_path / "data.csv", samples)
 
         # Write metadata only for leaf nodes (nodes with samples)
-        if self._include_metadata and (has_samples or not children):
-            self._write_metadata_file(dir_path, current_path, len(samples))
+        if self._include_metadata and (samples or not tree.children):
+            self._write_metadata_file(dir_path, Path(path_components), len(samples))
 
-        # Recurse into children
-        for component in children:
+        for component in sorted(tree.children):
             child_dir = dir_path / component
             child_dir.mkdir(exist_ok=True)
             self._export_tree_recursive(
                 child_dir,
-                path_components + [component]
+                path_components + [component],
+                tree.children[component],
             )
-
-    def _has_descendant_samples(self, path_components: list[str]) -> bool:
-        """
-        Check if any descendant of a path has samples.
-
-        Parameters
-        ----------
-        path_components : list[str]
-            Path components to check.
-
-        Returns
-        -------
-        bool
-            True if any descendant has samples.
-        """
-        children = self._get_children(path_components)
-        if not children:
-            return False
-
-        for component in children:
-            child_path = path_components + [component]
-            # Check if child has samples
-            child_samples = self._storage.samples(Path(child_path))
-            if child_samples:
-                return True
-            # Recurse
-            if self._has_descendant_samples(child_path):
-                return True
-
-        return False
-
-    def _get_children(self, path_components: list[str]) -> list[str]:
-        """
-        Get child components for a path.
-
-        Parameters
-        ----------
-        path_components : list[str]
-            Path components to get children for.
-
-        Returns
-        -------
-        list[str]
-            List of child component names.
-        """
-        # Build the path and get its node
-        current_path = Path(path_components) if path_components else Path([])
-
-        # Get the node for this path
-        if not path_components:
-            # Root node - get all top-level paths
-            node = self._storage._paths.root
-        else:
-            node = self._storage._paths.get_existing_node(current_path)
-            if node is None:
-                return []
-
-        # Fetch children from database if not cached
-        if not node.has_all_children_cached:
-            self._storage._paths.fetch_children(node)
-
-        # Return sorted component names
-        return sorted(node.children.keys())
 
     def _write_csv_file(self, file_path: FsPath, samples: list[Sample]) -> None:
         """
@@ -250,7 +177,7 @@ class DebugExporter:
 
             for sample in samples:
                 ts = sample.time.timeIntervalSince1970 if sample.time else 0
-                ts_iso = datetime.fromtimestamp(ts, tz=timezone.utc).isoformat()
+                ts_iso = datetime.fromtimestamp(ts, tz=UTC).isoformat()
                 value = self._format_value(sample.value)
                 writer.writerow([
                     ts,
@@ -273,7 +200,7 @@ class DebugExporter:
         data = []
         for sample in samples:
             ts = sample.time.timeIntervalSince1970 if sample.time else 0
-            ts_iso = datetime.fromtimestamp(ts, tz=timezone.utc).isoformat()
+            ts_iso = datetime.fromtimestamp(ts, tz=UTC).isoformat()
             data.append({
                 "timestamp": ts,
                 "timestamp_iso": ts_iso,
@@ -305,7 +232,7 @@ class DebugExporter:
         metadata = {
             "path": "/".join(str(c) for c in path),
             "sample_count": sample_count,
-            "last_updated": datetime.now(timezone.utc).isoformat()
+            "last_updated": datetime.now(UTC).isoformat()
         }
 
         with open(dir_path / "metadata.json", "w", encoding="utf-8") as f:
@@ -352,26 +279,31 @@ class DebugExporter:
             return "{}"
         return str(value)
 
-    def tree(self, *args, **kwargs):
+    async def tree(self, *args, **kwargs):
         """Delegate tree() calls to underlying storage."""
-        return self._storage.tree(*args, **kwargs)
+        return await self._storage.tree(*args, **kwargs)
 
-    def samples(self, *args, **kwargs):
+    def treeSync(self, *args, **kwargs):
+        """Delegate treeSync() calls to underlying storage."""
+        return self._storage.treeSync(*args, **kwargs)
+
+    async def samples(self, *args, **kwargs):
         """Delegate samples() calls to underlying storage."""
-        return self._storage.samples(*args, **kwargs)
+        return await self._storage.samples(*args, **kwargs)
 
-    def current_sample(self, *args, **kwargs):
-        """Delegate current_sample() calls to underlying storage."""
-        return self._storage.current_sample(*args, **kwargs)
+    async def currentSample(self, *args, **kwargs):
+        """Delegate currentSample() calls to underlying storage."""
+        return await self._storage.currentSample(*args, **kwargs)
 
-    def delete(self, *args, **kwargs) -> None:
+    def delete(self, *args, **kwargs):
         """
         Delete and update debug files.
 
         Delegates to underlying storage, then refreshes all files.
         """
-        self._storage.delete(*args, **kwargs)
+        request = self._storage.delete(*args, **kwargs)
         self._export_all_paths()
+        return request
 
     def close(self) -> None:
         """Close the underlying storage."""

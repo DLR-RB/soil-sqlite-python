@@ -19,6 +19,17 @@ from soil.data import Path, Sample, SampleTree, Timestamp, Value
 from soil_sqlite import SQLiteStorage
 
 
+def read_samples(storage: SQLiteStorage, path: Path, start=None, end=None, limit=None):
+    """The samples of a path in the order of the storage (newest first without `start`)"""
+    return storage.treeSync(path, start, end, 0, limit).samples
+
+
+def current_sample(storage: SQLiteStorage, path: Path):
+    """The most recent sample of a path that is not in the future"""
+    result = read_samples(storage, path, end=Timestamp.current(), limit=1)
+    return result[0] if result else None
+
+
 def demo_sensor_network() -> None:
     """
     Simulate a soil sensor network with hierarchical data.
@@ -101,24 +112,24 @@ def demo_sensor_network() -> None:
 
         # Retrieve temperature for sensor A
         temp_path = Path(["garden", "row1", "sensor_a", "temperature"])
-        temp_samples = storage.samples(temp_path)
+        temp_samples = read_samples(storage, temp_path)
         print(f"\n  Temperature at {temp_path}:")
         for sample in temp_samples:
             print(f"    {sample.time.timeIntervalSince1970:.1f}s: {sample.value.doubleValue:.1f} C")
 
         # Retrieve moisture for sensor A
         moisture_path = Path(["garden", "row1", "sensor_a", "moisture"])
-        moisture_samples = storage.samples(moisture_path)
+        moisture_samples = read_samples(storage, moisture_path)
         print(f"\n  Moisture at {moisture_path}:")
         for sample in moisture_samples:
             print(f"    {sample.time.timeIntervalSince1970:.1f}s: {sample.value.doubleValue:.1f}%")
 
         # Retrieve sensor B temperature (single sample)
-        sensor_b_temp = storage.current_sample(Path(["garden", "row1", "sensor_b", "temperature"]))
+        sensor_b_temp = current_sample(storage, Path(["garden", "row1", "sensor_b", "temperature"]))
         print(f"\n  Sensor B temperature: {sensor_b_temp.value.doubleValue:.1f} C")
 
         # Retrieve complex configuration
-        config_sample = storage.current_sample(Path(["sensors", "config", "A1B2C3"]))
+        config_sample = current_sample(storage, Path(["sensors", "config", "A1B2C3"]))
         print(f"\n  Sensor config (path: {config_sample.value.pathValue}):")
         config = config_sample.value.mapValue
         print(f"    sensor_id: {config['sensor_id'].stringValue}")
@@ -155,19 +166,19 @@ def demo_time_series_queries() -> None:
         storage = SQLiteStorage(db_path)
 
         # Get all samples
-        all_samples = storage.samples(path)
+        all_samples = read_samples(storage, path)
         print(f"\n  Total samples: {len(all_samples)}")
 
         # Get samples in a time range (between 20s and 30s)
         start = Timestamp.fromTimeIntervalSince1970(20.0)
         end = Timestamp.fromTimeIntervalSince1970(30.0)
-        range_samples = storage.samples(path, start=start, end=end)
+        range_samples = read_samples(storage, path, start=start, end=end)
         print(f"  Samples between 20s-30s: {len(range_samples)}")
         print(f"    First: {range_samples[0].value.intValue}")
         print(f"    Last: {range_samples[-1].value.intValue}")
 
         # Limit results
-        limited = storage.samples(path, limit=5)
+        limited = read_samples(storage, path, limit=5)
         print(f"\n  First 5 samples: {[s.value.intValue for s in limited]}")
 
         storage.close()
@@ -203,20 +214,20 @@ def demo_tree_hierarchy() -> None:
         storage = SQLiteStorage(db_path)
 
         print("\n  Full tree retrieval:")
-        full_tree = storage.tree(Path(["plant"]))
+        full_tree = storage.treeSync(Path(["plant"]))
         print(f"    Root children: {list(full_tree.children.keys())}")
 
         print("\n  With depth=1 (one level):")
-        depth1 = storage.tree(Path(["plant"]), depth=1)
+        depth1 = storage.treeSync(Path(["plant"]), depth=1)
         print(f"    Root children: {list(depth1.children.keys())}")
         print(f"    branch1 children: {list(depth1.children['branch1'].children.keys())}")
 
         print("\n  With depth=2 (two levels):")
-        depth2 = storage.tree(Path(["plant"]), depth=2)
+        depth2 = storage.treeSync(Path(["plant"]), depth=2)
         print(f"    branch1 children: {list(depth2.children['branch1'].children.keys())}")
 
         print("\n  Direct leaf value:")
-        leaf_value = storage.tree(Path(["plant", "branch1", "leaf1"]))
+        leaf_value = storage.treeSync(Path(["plant", "branch1", "leaf1"]))
         print(f"    leaf1 value: {leaf_value.samples[0].value.intValue}")
 
         storage.close()

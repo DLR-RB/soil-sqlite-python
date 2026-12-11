@@ -1,51 +1,47 @@
 """
 soil-sqlite-python — SQLite storage for SOIL.
 
-A SQLite-backed persistence layer for SOIL (stores/loads SOIL trees
-and samples), compatible with the Swift soil-sqlite-swift library.
+A persistent SOIL storage based on SQLite, with optional persistence of large data in separate files.
+The database format is identical to soil-sqlite-swift, so databases can be shared between both libraries
+(when using the same encoding for paths, lists and maps).
 
 Example
 -------
+>>> from soil.data import Path, SampleTree
 >>> from soil_sqlite import SQLiteStorage
->>> from soil.data import Value, SampleTree, Path, Timestamp
 >>>
->>> # Create storage
 >>> storage = SQLiteStorage("my_database.sqlite")
->>>
->>> # Store a tree
->>> tree = SampleTree.of_value(Value.integer(42), timestamp=Timestamp.current())
->>> storage.accept(tree, Path("sensor", "temperature"))
->>>
->>> # Retrieve a tree
->>> result = storage.tree(Path("sensor"))
->>> print(result.current_sample)
->>>
->>> # Delete data
->>> storage.delete(Path("sensor", "temperature"))
+>>> storage.accept(SampleTree.ofValue(42), Path(["sensor", "value"]))
+>>> tree = storage.treeSync(Path(["sensor"]))
 """
 
 from __future__ import annotations
 
-from .storage import SQLiteStorage
-from .encoding import BlobEncoding, JsonEncoding
-from .error import SQLiteOperation, SQLiteErrorHandler, SQLiteErrorContext
+from .error import (
+    InvalidValueError,
+    SQLiteError,
+    SQLiteStorageError,
+    UnsupportedSchemaVersionError,
+)
+from .file_storage import SQLiteFileStorage
+from .file_types import FileValueTypes
+from .locking import SQLiteLockingMode
 from .debug_export import DebugExporter
+from .storage import SQLiteStorage
+from .stored_type import StoredType, ValueEncoding
 
 __all__ = [
-    # Main storage class
-    "SQLiteStorage",
-
-    # Debug exporter
     "DebugExporter",
-
-    # Encoding
-    "BlobEncoding",
-    "JsonEncoding",
-
-    # Error handling
-    "SQLiteOperation",
-    "SQLiteErrorHandler",
-    "SQLiteErrorContext",
+    "FileValueTypes",
+    "InvalidValueError",
+    "SQLiteError",
+    "SQLiteFileStorage",
+    "SQLiteLockingMode",
+    "SQLiteStorage",
+    "SQLiteStorageError",
+    "StoredType",
+    "UnsupportedSchemaVersionError",
+    "ValueEncoding",
 ]
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"

@@ -187,17 +187,17 @@ async def runDemo() -> int:
 
     # Query temperature samples
     temp_path = Path(["sensor", "temperature"])
-    temp_samples = storage.samples(temp_path)
+    temp_samples = await storage.samples(temp_path)
     print(f"  Temperature samples: {len(temp_samples)}")
 
     # Query humidity samples
     humidity_path = Path(["sensor", "humidity"])
-    humidity_samples = storage.samples(humidity_path)
+    humidity_samples = await storage.samples(humidity_path)
     print(f"  Humidity samples: {len(humidity_samples)}")
 
     # Get latest values
-    latest_temp = storage.current_sample(temp_path)
-    latest_humidity = storage.current_sample(humidity_path)
+    latest_temp = await storage.currentSample(temp_path)
+    latest_humidity = await storage.currentSample(humidity_path)
 
     if latest_temp and latest_humidity:
         print(f"\n  Latest temperature: {latest_temp.value.doubleValue:.1f}C")
@@ -205,7 +205,7 @@ async def runDemo() -> int:
 
     # Test tree retrieval (hierarchical)
     print("\n  Tree structure:")
-    sensor_tree = storage.tree(Path(["sensor"]))
+    sensor_tree = await storage.tree(Path(["sensor"]))
     print(f"    sensor children: {list(sensor_tree.children.keys())}")
 
     storage.close()
@@ -220,6 +220,14 @@ async def runDemo() -> int:
         return 1
 
 
+def listPaths(tree, prefix=()):
+    """All paths of a tree which have samples"""
+    paths = [" > ".join(prefix)] if tree.samples else []
+    for name, child in sorted(tree.children.items()):
+        paths += listPaths(child, prefix + (name,))
+    return paths
+
+
 async def queryDemo() -> int:
     """Query existing database (for --query mode)."""
     if not DB_FILE.exists():
@@ -230,27 +238,11 @@ async def queryDemo() -> int:
 
     # List all paths
     print("Stored paths:")
-    # Query the path table directly for listing
-    import sqlite3
-    conn = sqlite3.connect(str(DB_FILE))
-    cursor = conn.cursor()
-
-    cursor.execute("""
-        SELECT p1.component, p2.component, p3.component
-        FROM path p3
-        JOIN path p2 ON p3.parent = p2.id
-        JOIN path p1 ON p2.parent = p1.id
-        WHERE p1.parent = 0
-    """)
-
-    for row in cursor.fetchall():
-        path_str = " > ".join(str(c) for c in row if c)
+    for path_str in listPaths(storage.treeSync()):
         print(f"  {path_str}")
 
-    conn.close()
-
     # Query samples
-    temp_samples = storage.samples(Path(["sensor", "temperature"]))
+    temp_samples = await storage.samples(Path(["sensor", "temperature"]))
     print(f"\nTemperature readings: {len(temp_samples)}")
     for sample in temp_samples[:5]:
         print(f"  {sample.time.timeIntervalSince1970:.0f}s: {sample.value.doubleValue:.1f}C")
