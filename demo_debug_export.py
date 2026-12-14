@@ -12,7 +12,7 @@ import os
 
 from soil.data import Path, Sample, SampleTree, Timestamp, Value
 
-from soil_sqlite import DebugExporter, SQLiteStorage
+from soil.sqlite import DebugExporter, SQLiteStorage
 
 
 def demo_debug_export() -> None:

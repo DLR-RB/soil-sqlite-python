@@ -34,7 +34,7 @@ Repository = "https://github.com/DLR-RB/soil-sqlite-python"
 Changelog = "https://github.com/DLR-RB/soil-sqlite-python/blob/main/CHANGELOG.md"
 
 [tool.setuptools.package-data]
-"soil_sqlite" = ["py.typed"]
+"soil.sqlite" = ["py.typed"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -8,7 +8,7 @@ The database format is identical to soil-sqlite-swift, so databases can be share
 Example
 -------
 >>> from soil.data import Path, SampleTree
->>> from soil_sqlite import SQLiteStorage
+>>> from soil.sqlite import SQLiteStorage
 >>>
 >>> storage = SQLiteStorage("my_database.sqlite")
 >>> storage.accept(SampleTree.ofValue(42), Path(["sensor", "value"]))

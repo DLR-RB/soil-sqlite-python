@@ -6,7 +6,7 @@ Creates a live folder structure that updates on every write operation.
 
 Example
 -------
->>> from soil_sqlite import SQLiteStorage, DebugExporter
+>>> from soil.sqlite import SQLiteStorage, DebugExporter
 >>>
 >>> # Create storage with live debug export
 >>> storage = SQLiteStorage("my_database.sqlite")

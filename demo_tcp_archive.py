@@ -24,7 +24,7 @@ from soil.interfaces.tcp.server import TcpSocketServer
 from soil.messaging.message import Message, MessageType
 from soil.requests import CompletedRequest
 
-from soil_sqlite import DebugExporter, SQLiteStorage
+from soil.sqlite import DebugExporter, SQLiteStorage
 
 HOST = "127.0.0.1"
 PORT = 12347  # Different port to avoid conflicts

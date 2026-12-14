@@ -7,7 +7,7 @@ from soil.data import Path, Sample, SampleTree, Value
 from soil.encoding.json import CompactJsonEncoding, JsonEncoding
 from soil.storage import InMemoryStorage
 
-from soil_sqlite import (
+from soil.sqlite import (
     InvalidValueError,
     SQLiteError,
     SQLiteLockingMode,

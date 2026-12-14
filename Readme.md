@@ -15,7 +15,7 @@ Reads and writes are performed synchronously.
 
 ```python
 from soil.data import Path, SampleTree, Value
-from soil_sqlite import SQLiteStorage
+from soil.sqlite import SQLiteStorage
 
 storage = SQLiteStorage("my_database.sqlite")
 
@@ -40,7 +40,7 @@ value = await storage.currentValue(Path(["sensor", "value"]))  # Value(42)
 - Python ≥ 3.12
 - [`soil-core`](https://github.com/DLR-RB/soil-core-python) ≥ 1.0.0
 
-Import the package as `soil_sqlite`.
+Import the package as `soil.sqlite`.
 
 ## Usage
 
@@ -157,7 +157,7 @@ The ids are cached in memory, so the database file must not be modified by other
 `SQLiteFileStorage` stores large values in separate files, and keeps the database small:
 
 ```python
-from soil_sqlite import FileValueTypes, SQLiteFileStorage
+from soil.sqlite import FileValueTypes, SQLiteFileStorage
 
 storage = SQLiteFileStorage(
     "my_database.sqlite",

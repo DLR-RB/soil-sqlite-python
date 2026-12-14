@@ -16,7 +16,7 @@ import tempfile
 
 from soil.data import Path, Sample, SampleTree, Timestamp, Value
 
-from soil_sqlite import SQLiteStorage
+from soil.sqlite import SQLiteStorage
 
 
 def read_samples(storage: SQLiteStorage, path: Path, start=None, end=None, limit=None):
