@@ -14,7 +14,6 @@ import asyncio
 import glob
 import shutil
 import sys
-from datetime import datetime, timezone
 from pathlib import Path as FsPath
 
 from soil.data import Path, Sample, SampleTree, Timestamp, Value
@@ -25,7 +24,7 @@ from soil.interfaces.tcp.server import TcpSocketServer
 from soil.messaging.message import Message, MessageType
 from soil.requests import CompletedRequest
 
-from soil_sqlite import SQLiteStorage, DebugExporter
+from soil_sqlite import DebugExporter, SQLiteStorage
 
 HOST = "127.0.0.1"
 PORT = 12347  # Different port to avoid conflicts
@@ -122,7 +121,7 @@ async def runDevice(host: str, port: int, count: int, interval: float) -> None:
     # Send the big tree
     message = Message.tree(big_tree, path=Path.of("big_tree"))
     await messages.send(message)
-    print(f"[device] Published big_tree")
+    print("[device] Published big_tree")
 
     # Also send some simple sensor data for comparison
     for index in range(count):
@@ -149,13 +148,8 @@ async def runDemo() -> int:
         DB_FILE.unlink()
 
     # Clean up old debug output folders
-    import glob
-    import shutil
     for folder in glob.glob(str(FsPath(__file__).parent / "debug_output_*")):
-        try:
-            shutil.rmtree(folder)
-        except:
-            pass
+        shutil.rmtree(folder, ignore_errors=True)
 
     # Open SQLite storage with DebugExporter
     storage = SQLiteStorage(str(DB_FILE))
@@ -166,11 +160,11 @@ async def runDemo() -> int:
         include_metadata=True
     )
     print(f"[demo] using database: {DB_FILE.name}")
-    print(f"[demo] debug output: debug_output_live/")
+    print("[demo] debug output: debug_output_live/")
 
     archive = Archive(debug)
     await archive.start(HOST, PORT)
-    print(f"[demo] device -> archive over SOIL TCP, values stored in SQLite + live debug files")
+    print("[demo] device -> archive over SOIL TCP, values stored in SQLite + live debug files")
 
     await asyncio.sleep(0.5)  # Let server listen before device dials
 
@@ -213,7 +207,7 @@ async def runDemo() -> int:
     expected_count = SAMPLE_COUNT
     if len(temp_samples) == expected_count and len(humidity_samples) == expected_count:
         print(f"\n[demo] OK -- all {expected_count * 2} values stored")
-        print(f"[demo] Debug files written to: debug_output_live/")
+        print("[demo] Debug files written to: debug_output_live/")
         return 0
     else:
         print(f"\n[demo] FAIL -- expected {expected_count} samples each, got {len(temp_samples)} temp, {len(humidity_samples)} humidity")

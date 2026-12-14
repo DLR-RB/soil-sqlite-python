@@ -6,8 +6,20 @@ build-backend = "setuptools.build_meta"
 name = "soil-sqlite-python"
 version = "1.0.0"
 description = "SQLite DB for SOIL in Python"
-readme = "README.md"
+readme = "Readme.md"
 requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE.txt", "NOTICE.txt"]
+keywords = ["soil", "sqlite", "storage", "persistence", "telemetry"]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Database",
+  "Typing :: Typed",
+]
 dependencies = [
     "soil-core>=1.0.0"
 ]
@@ -16,12 +28,20 @@ authors = [
     { name = "Tobias Pfitzner", email = "tobias.pfitzner@dlr.de" },
 ]
 
+[project.urls]
+Documentation = "https://github.com/DLR-RB/soil-documentation"
+Repository = "https://github.com/DLR-RB/soil-sqlite-python"
+Changelog = "https://github.com/DLR-RB/soil-sqlite-python/blob/main/CHANGELOG.md"
+
+[tool.setuptools.package-data]
+"soil_sqlite" = ["py.typed"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 namespaces = true
 
 [tool.uv.sources]
-soil-core = { git = "https://github.com/DLR-RB/soil-core-python.git", branch = "main" }
+soil-core = { git = "https://github.com/DLR-RB/soil-core-python.git", tag = "1.0.0" }
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
@@ -31,6 +51,10 @@ asyncio_mode = "auto"
 
 [tool.ruff.lint]
 ignore = ["TRY004", "C408", "BLE001", "B008", "UP047"]
+
+[tool.pyright]
+include = ["src"]
+pythonVersion = "3.12"
 
 [tool.coverage.run]
 source = ["src"]

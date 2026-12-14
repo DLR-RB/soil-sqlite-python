@@ -9,11 +9,10 @@ The debug files are updated live on every write - no manual export needed!
 """
 
 import os
-import shutil
 
 from soil.data import Path, Sample, SampleTree, Timestamp, Value
 
-from soil_sqlite import SQLiteStorage, DebugExporter
+from soil_sqlite import DebugExporter, SQLiteStorage
 
 
 def demo_debug_export() -> None:
@@ -59,7 +58,7 @@ def demo_debug_export() -> None:
     )
 
     try:
-        print(f"\n[Phase 1] Storing sensor data with live export...")
+        print("\n[Phase 1] Storing sensor data with live export...")
         print(f"  Database: {db_path}")
         print(f"  Debug output: {debug_dir}")
 
@@ -116,7 +115,7 @@ def demo_debug_export() -> None:
         # Show temperature data
         temp_file = os.path.join(debug_dir, "garden", "row1", "sensor_a", "temperature", "data.csv")
         if os.path.exists(temp_file):
-            print(f"\n  garden/row1/sensor_a/temperature/data.csv:")
+            print("\n  garden/row1/sensor_a/temperature/data.csv:")
             with open(temp_file, "r", encoding="utf-8") as f:
                 for line in f:
                     print(f"    {line.rstrip()}")
@@ -124,7 +123,7 @@ def demo_debug_export() -> None:
         # Show metadata
         meta_file = os.path.join(debug_dir, "garden", "row1", "sensor_a", "temperature", "metadata.json")
         if os.path.exists(meta_file):
-            print(f"\n  garden/row1/sensor_a/temperature/metadata.json:")
+            print("\n  garden/row1/sensor_a/temperature/metadata.json:")
             with open(meta_file, "r", encoding="utf-8") as f:
                 for line in f:
                     print(f"    {line.rstrip()}")
@@ -132,7 +131,7 @@ def demo_debug_export() -> None:
         # Show config data (complex value)
         config_file = os.path.join(debug_dir, "sensors", "config", "A1B2C3", "data.csv")
         if os.path.exists(config_file):
-            print(f"\n  sensors/config/A1B2C3/data.csv:")
+            print("\n  sensors/config/A1B2C3/data.csv:")
             with open(config_file, "r", encoding="utf-8") as f:
                 for line in f:
                     print(f"    {line.rstrip()}")

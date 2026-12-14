@@ -259,14 +259,14 @@ class DebugExporter:
         elif value.type == ValueType.DOUBLE:
             return f"{value.doubleValue:.6g}"
         elif value.type == ValueType.STRING:
-            return value.stringValue
+            return value.stringValue or ""
         elif value.type == ValueType.DATA:
             data = value.dataValue
             if data:
                 return f"<{len(data)} bytes>"
             return "<empty>"
         elif value.type == ValueType.PATH:
-            return "/".join(str(c) for c in value.pathValue)
+            return "/".join(str(c) for c in value.pathValue or [])
         elif value.type == ValueType.LIST:
             items = value.listValue
             if items:

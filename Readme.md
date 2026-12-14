@@ -1,4 +1,7 @@
-# SQLite storage for SOIL in Python
+# SOIL SQLite in Python
+
+[![CI](https://github.com/DLR-RB/soil-sqlite-python/actions/workflows/tests.yml/badge.svg)](https://github.com/DLR-RB/soil-sqlite-python/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE.txt)
 
 A persistent [SOIL](https://github.com/DLR-RB/soil-core-python) storage based on SQLite,
 with optional persistence of large data in separate files.
@@ -214,6 +217,10 @@ uv sync
 uv run pytest tests/ -v
 ```
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), the [Code of Conduct](CODE_OF_CONDUCT.md) and the [Security Policy](SECURITY.md).
+
 ## License
 
-See the SOIL project for licensing terms.
+MIT, see [LICENSE.txt](LICENSE.txt).

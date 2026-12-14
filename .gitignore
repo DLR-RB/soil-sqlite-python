@@ -13,3 +13,10 @@ test_logs/
 uv.lock
 # generated databases
 *.sqlite
+
+# demo output
+debug_output_*/
+*.sqlite-wal
+*.sqlite-shm
+archive.db*
+.mypy_cache/
