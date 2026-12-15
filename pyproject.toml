@@ -41,7 +41,7 @@ where = ["src"]
 namespaces = true
 
 [tool.uv.sources]
-soil-core = { git = "https://github.com/DLR-RB/soil-core-python.git", tag = "1.0.0" }
+soil-core = { git = "https://github.com/DLR-RB/soil-core-python" }
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
